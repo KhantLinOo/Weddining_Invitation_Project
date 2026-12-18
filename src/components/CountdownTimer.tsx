@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { TranslationDict } from '../lib/i18n';
 import { WEDDING } from '../lib/weddingConfig';
 
 interface TimeLeft {
@@ -7,6 +8,10 @@ interface TimeLeft {
   minutes: number;
   seconds: number;
   hasArrived: boolean;
+}
+
+interface CountdownTimerProps {
+  t: TranslationDict;
 }
 
 function calculateTimeLeft(): TimeLeft {
@@ -30,7 +35,7 @@ function padTwo(value: number): string {
   return String(value).padStart(2, '0');
 }
 
-export function CountdownTimer() {
+export function CountdownTimer({ t }: CountdownTimerProps) {
   const [timeLeft, setTimeLeft] = useState<TimeLeft>(() => calculateTimeLeft());
 
   useEffect(() => {
@@ -43,15 +48,15 @@ export function CountdownTimer() {
   if (timeLeft.hasArrived) {
     return (
       <section
-        aria-label="Wedding day countdown"
+        aria-label={t.countdown.label}
         className="border-y border-[#DDD7C9] bg-[#F2EFE7]/70"
       >
         <div className="mx-auto max-w-6xl px-6 py-10 text-center md:px-10">
           <p className="font-display text-3xl font-medium italic text-[#222622] sm:text-4xl">
-            Today we celebrate {WEDDING.couple}
+            {t.countdown.arrivedTitle}
           </p>
           <p className="mt-2 text-sm text-[#5A625A]">
-            {WEDDING.venueName} · {WEDDING.dateDisplay}
+            {t.hero.venueName} · {t.hero.dateDisplay}
           </p>
         </div>
       </section>
@@ -59,24 +64,24 @@ export function CountdownTimer() {
   }
 
   const units = [
-    { label: 'Days', value: String(timeLeft.days) },
-    { label: 'Hours', value: padTwo(timeLeft.hours) },
-    { label: 'Minutes', value: padTwo(timeLeft.minutes) },
-    { label: 'Seconds', value: padTwo(timeLeft.seconds) },
+    { label: t.countdown.days, value: String(timeLeft.days) },
+    { label: t.countdown.hours, value: padTwo(timeLeft.hours) },
+    { label: t.countdown.minutes, value: padTwo(timeLeft.minutes) },
+    { label: t.countdown.seconds, value: padTwo(timeLeft.seconds) },
   ];
 
   return (
     <section
-      aria-label="Countdown to the wedding"
+      aria-label={t.countdown.label}
       className="border-y border-[#DDD7C9] bg-[#F2EFE7]/65"
     >
       <div className="mx-auto max-w-6xl px-6 py-10 md:px-10 md:py-12">
         <div className="mb-6 flex flex-col items-center justify-between gap-2 text-center sm:flex-row sm:text-left">
-          <p className="text-xs font-medium tracking-[0.18em] text-[#5A625A] uppercase">
-            Counting down to our day
+          <p className="text-xs font-medium tracking-[0.16em] text-[#5A625A] uppercase">
+            {t.countdown.label}
           </p>
           <p className="text-xs text-[#5A625A]">
-            {WEDDING.dateDisplay} · 3:30 PM
+            {t.hero.dateDisplay} · {t.hero.time}
           </p>
         </div>
 
@@ -91,7 +96,7 @@ export function CountdownTimer() {
               <span className="font-display text-4xl font-medium tracking-tight text-[#222622] tabular-nums sm:text-5xl lg:text-[3.5rem]">
                 {unit.value}
               </span>
-              <span className="mt-1.5 text-xs tracking-[0.16em] text-[#5A625A] uppercase">
+              <span className="mt-1.5 text-xs tracking-[0.12em] text-[#5A625A] uppercase">
                 {unit.label}
               </span>
             </div>

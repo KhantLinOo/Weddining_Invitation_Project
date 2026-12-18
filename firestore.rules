@@ -22,11 +22,19 @@ service cloud.firestore {
         id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidSlug(slug) {
+      return slug is string &&
+        slug.size() >= 2 &&
+        slug.size() <= 64 &&
+        slug.matches('^[a-z0-9\\-]+$');
+    }
+
     function isSignedIn() {
       return request.auth != null;
     }
 
-    function isHost() {
+    // Verified Developer / Site Owner strictly requires verified Google account (never password spoofable)
+    function isOwner() {
       return isSignedIn() &&
         request.auth.token.email_verified == true && (
           request.auth.token.email == 'khantlynn2012@gmail.com' ||
@@ -34,11 +42,65 @@ service cloud.firestore {
         );
     }
 
+    // Client / Couple host assigned strictly by the Owner to a specific wedding
+    function isWeddingHost(weddingId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/weddings/$(weddingId)/hosts/$(request.auth.uid));
+    }
+
     function isValidEmail(email) {
       return email is string &&
         email.size() >= 5 &&
         email.size() <= 120 &&
         email.matches('^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isValidWedding(data, expectedSlug) {
+      return data.keys().hasAll([
+          'slug',
+          'coupleNameMy',
+          'coupleNameEn',
+          'dateDisplayMy',
+          'dateDisplayEn',
+          'active',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'slug',
+          'coupleNameMy',
+          'coupleNameEn',
+          'dateDisplayMy',
+          'dateDisplayEn',
+          'active',
+          'createdAt'
+        ]) &&
+        data.slug == expectedSlug &&
+        isValidSlug(data.slug) &&
+        data.coupleNameMy is string &&
+        data.coupleNameMy.size() >= 1 &&
+        data.coupleNameMy.size() <= 100 &&
+        data.coupleNameEn is string &&
+        data.coupleNameEn.size() >= 1 &&
+        data.coupleNameEn.size() <= 100 &&
+        data.dateDisplayMy is string &&
+        data.dateDisplayMy.size() <= 120 &&
+        data.dateDisplayEn is string &&
+        data.dateDisplayEn.size() <= 120 &&
+        data.active is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWeddingHost(data, expectedUid) {
+      return data.keys().hasAll(['uid', 'username', 'label', 'assignedAt']) &&
+        data.keys().hasOnly(['uid', 'username', 'label', 'assignedAt']) &&
+        data.uid == expectedUid &&
+        isValidId(data.uid) &&
+        data.username is string &&
+        data.username.size() >= 2 &&
+        data.username.size() <= 120 &&
+        data.label is string &&
+        data.label.size() <= 80 &&
+        data.assignedAt is timestamp;
     }
 
     function isValidRsvp(data) {
@@ -61,44 +123,163 @@ service cloud.firestore {
         data.fullName is string &&
         data.fullName.size() >= 1 &&
         data.fullName.size() <= 100 &&
-        isValidEmail(data.email) &&
+        data.email is string &&
+        (data.email.size() == 0 || isValidEmail(data.email)) &&
         data.attending is string &&
-        data.attending in ['yes', 'no'] &&
+        data.attending in ['yes', 'no', 'unspecified'] &&
         data.guestCount is int &&
         (
           (data.attending == 'yes' && data.guestCount >= 1 && data.guestCount <= 6) ||
-          (data.attending == 'no' && data.guestCount == 0)
+          ((data.attending == 'no' || data.attending == 'unspecified') && data.guestCount == 0)
         ) &&
         data.notes is string &&
         data.notes.size() <= 300 &&
         data.submittedAt is timestamp;
     }
 
-    // Wedding RSVP collection:
-    // - Validated public create so invited guests can RSVP without sign-in.
-    // - Strictly verified host-only get/list/update/delete to isolate guest PII.
-    match /rsvps/{rsvpId} {
-      allow get: if isSignedIn() && isValidId(rsvpId) && isHost();
-      allow list: if isHost();
-      allow create: if isValidId(rsvpId) &&
-        isValidRsvp(incoming()) &&
-        incoming().submittedAt == request.time;
-      allow update: if isSignedIn() &&
-        isValidId(rsvpId) &&
-        isValidRsvp(incoming()) &&
-        incoming().submittedAt == existing().submittedAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'fullName',
-          'email',
-          'attending',
-          'guestCount',
-          'notes'
+    function isValidSheetConfig(data) {
+      return data.keys().hasAll([
+          'spreadsheetId',
+          'spreadsheetUrl',
+          'sheetTitle',
+          'updatedAt'
         ]) &&
-        isHost();
-      allow delete: if isSignedIn() && isValidId(rsvpId) && isHost();
+        data.keys().hasOnly([
+          'spreadsheetId',
+          'spreadsheetUrl',
+          'sheetTitle',
+          'updatedAt'
+        ]) &&
+        data.spreadsheetId is string &&
+        data.spreadsheetId.size() >= 10 &&
+        data.spreadsheetId.size() <= 128 &&
+        data.spreadsheetId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.spreadsheetUrl is string &&
+        data.spreadsheetUrl.size() >= 20 &&
+        data.spreadsheetUrl.size() <= 300 &&
+        data.spreadsheetUrl.matches('^https://docs\\.google\\.com/spreadsheets/.*$') &&
+        data.sheetTitle is string &&
+        data.sheetTitle.size() >= 1 &&
+        data.sheetTitle.size() <= 120 &&
+        data.updatedAt is timestamp;
     }
 
-    // Console/server-managed additional host registry (no client writes)
+    // Multi-client wedding registry
+    match /weddings/{weddingId} {
+      allow get: if isValidSlug(weddingId);
+      allow list: if isOwner();
+      allow create: if isSignedIn() &&
+        isValidSlug(weddingId) &&
+        isValidWedding(incoming(), weddingId) &&
+        incoming().createdAt == request.time &&
+        isOwner();
+      allow update: if isSignedIn() &&
+        isValidSlug(weddingId) &&
+        isValidWedding(incoming(), weddingId) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'coupleNameMy',
+          'coupleNameEn',
+          'dateDisplayMy',
+          'dateDisplayEn',
+          'active'
+        ]) &&
+        isOwner();
+      allow delete: if isSignedIn() && isValidSlug(weddingId) && isOwner();
+
+      // Per-wedding RSVP submissions:
+      // - Guests submit without login (validated strictly).
+      // - Read/list allowed strictly for verified Owner OR assigned Client Host UID.
+      // - Update/delete strictly Owner-only so clients cannot accidentally erase data.
+      match /rsvps/{rsvpId} {
+        allow get: if isSignedIn() && isValidSlug(weddingId) && isValidId(rsvpId) && (isOwner() || isWeddingHost(weddingId));
+        allow list: if isSignedIn() && isValidSlug(weddingId) && (isOwner() || isWeddingHost(weddingId));
+        allow create: if isValidSlug(weddingId) &&
+          isValidId(rsvpId) &&
+          isValidRsvp(incoming()) &&
+          incoming().submittedAt == request.time;
+        allow update: if isSignedIn() &&
+          isValidSlug(weddingId) &&
+          isValidId(rsvpId) &&
+          isValidRsvp(incoming()) &&
+          incoming().submittedAt == existing().submittedAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName',
+            'email',
+            'attending',
+            'guestCount',
+            'notes'
+          ]) &&
+          isOwner();
+        allow delete: if isSignedIn() && isValidSlug(weddingId) && isValidId(rsvpId) && isOwner();
+      }
+
+      // Per-wedding client host assignment (strictly managed by Owner)
+      match /hosts/{uid} {
+        allow get: if isSignedIn() && isValidSlug(weddingId) && isValidId(uid) && (request.auth.uid == uid || isOwner());
+        allow list: if isSignedIn() && isValidSlug(weddingId) && isOwner();
+        allow create: if isSignedIn() &&
+          isValidSlug(weddingId) &&
+          isValidId(uid) &&
+          isValidWeddingHost(incoming(), uid) &&
+          incoming().assignedAt == request.time &&
+          isOwner();
+        allow update: if isSignedIn() &&
+          isValidSlug(weddingId) &&
+          isValidId(uid) &&
+          isValidWeddingHost(incoming(), uid) &&
+          incoming().assignedAt == existing().assignedAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['username', 'label']) &&
+          isOwner();
+        allow delete: if isSignedIn() && isValidSlug(weddingId) && isValidId(uid) && isOwner();
+      }
+
+      // Per-wedding Google Sheets sync configuration (strictly Owner-only)
+      match /settings/{settingId} {
+        allow get: if isSignedIn() && isValidSlug(weddingId) && isValidId(settingId) && settingId == 'googleSheet' && isOwner();
+        allow list: if false;
+        allow create: if isSignedIn() &&
+          isValidSlug(weddingId) &&
+          isValidId(settingId) &&
+          settingId == 'googleSheet' &&
+          isValidSheetConfig(incoming()) &&
+          incoming().updatedAt == request.time &&
+          isOwner();
+        allow update: if isSignedIn() &&
+          isValidSlug(weddingId) &&
+          isValidId(settingId) &&
+          settingId == 'googleSheet' &&
+          isValidSheetConfig(incoming()) &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'spreadsheetId',
+            'spreadsheetUrl',
+            'sheetTitle',
+            'updatedAt'
+          ]) &&
+          isOwner();
+        allow delete: if isSignedIn() && isValidSlug(weddingId) && isValidId(settingId) && settingId == 'googleSheet' && isOwner();
+      }
+    }
+
+    // Legacy root RSVP collection: Owner-only read/delete so earlier test submissions are preserved
+    match /rsvps/{rsvpId} {
+      allow get: if isSignedIn() && isValidId(rsvpId) && isOwner();
+      allow list: if isOwner();
+      allow create: if false;
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(rsvpId) && isOwner();
+    }
+
+    // Legacy root Google Sheets settings: Owner-only read/delete compatibility
+    match /settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId) && settingId == 'googleSheet' && isOwner();
+      allow list: if false;
+      allow create, update: if false;
+      allow delete: if isSignedIn() && isValidId(settingId) && settingId == 'googleSheet' && isOwner();
+    }
+
+    // Console/server-managed additional Owner registry (no client writes)
     match /admins/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
       allow list: if false;

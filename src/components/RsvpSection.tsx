@@ -5,8 +5,14 @@ import {
   type AttendingChoice,
   type RsvpSubmissionInput,
 } from '../lib/firebase';
-import { buildGoogleCalendarUrl, RSVP_CONSTRAINTS, WEDDING } from '../lib/weddingConfig';
+import type { TranslationDict } from '../lib/i18n';
+import { buildGoogleCalendarUrl, RSVP_CONSTRAINTS } from '../lib/weddingConfig';
 import { BotanicalDivider } from './BotanicalLineArt';
+
+interface RsvpSectionProps {
+  t: TranslationDict;
+  weddingId: string;
+}
 
 interface FieldErrors {
   fullName?: string;
@@ -15,10 +21,11 @@ interface FieldErrors {
   notes?: string;
 }
 
-export function RsvpSection() {
+export function RsvpSection({ t, weddingId }: RsvpSectionProps) {
+  const r = t.rsvpSection;
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
-  const [attending, setAttending] = useState<AttendingChoice>('yes');
+  const [attending, setAttending] = useState<AttendingChoice>('unspecified');
   const [guestCount, setGuestCount] = useState(1);
   const [notes, setNotes] = useState('');
 
@@ -34,28 +41,30 @@ export function RsvpSection() {
     const trimmedNotes = notes.trim();
 
     if (trimmedName.length < RSVP_CONSTRAINTS.fullNameMin) {
-      nextErrors.fullName = 'Please enter your full name.';
+      nextErrors.fullName = r.validation.nameRequired;
     } else if (trimmedName.length > RSVP_CONSTRAINTS.fullNameMax) {
-      nextErrors.fullName = `Name must be ${RSVP_CONSTRAINTS.fullNameMax} characters or fewer.`;
+      nextErrors.fullName = r.validation.nameTooLong;
     }
 
+    // Email is optional: validate only if the guest entered something
     if (
-      trimmedEmail.length < RSVP_CONSTRAINTS.emailMin ||
-      trimmedEmail.length > RSVP_CONSTRAINTS.emailMax ||
-      !RSVP_CONSTRAINTS.emailPattern.test(trimmedEmail)
+      trimmedEmail.length > 0 &&
+      (trimmedEmail.length < RSVP_CONSTRAINTS.emailMin ||
+        trimmedEmail.length > RSVP_CONSTRAINTS.emailMax ||
+        !RSVP_CONSTRAINTS.emailPattern.test(trimmedEmail))
     ) {
-      nextErrors.email = 'Please enter a valid email address.';
+      nextErrors.email = r.validation.emailInvalid;
     }
 
     if (
       attending === 'yes' &&
       (guestCount < RSVP_CONSTRAINTS.guestCountMin || guestCount > RSVP_CONSTRAINTS.guestCountMax)
     ) {
-      nextErrors.guestCount = `Please choose between ${RSVP_CONSTRAINTS.guestCountMin} and ${RSVP_CONSTRAINTS.guestCountMax} guests.`;
+      nextErrors.guestCount = r.validation.guestsRange;
     }
 
     if (trimmedNotes.length > RSVP_CONSTRAINTS.notesMax) {
-      nextErrors.notes = `Notes must be ${RSVP_CONSTRAINTS.notesMax} characters or fewer.`;
+      nextErrors.notes = r.validation.notesTooLong;
     }
 
     setErrors(nextErrors);
@@ -88,19 +97,17 @@ export function RsvpSection() {
 
     setIsSubmitting(true);
     try {
-      await submitRsvp(payload);
+      await submitRsvp(weddingId, payload);
       setConfirmation(payload);
       setFullName('');
       setEmail('');
       setNotes('');
-      setAttending('yes');
+      setAttending('unspecified');
       setGuestCount(1);
       setErrors({});
     } catch (error) {
       console.error('Failed to save RSVP:', error);
-      setSubmitError(
-        'We could not record your RSVP right now. Please check your connection and try again.'
-      );
+      setSubmitError(r.submitError);
     } finally {
       setIsSubmitting(false);
     }
@@ -112,6 +119,24 @@ export function RsvpSection() {
     setErrors({});
   };
 
+  const getConfirmHeading = (status: AttendingChoice) => {
+    if (status === 'yes') return r.confirm.yesHeading;
+    if (status === 'no') return r.confirm.noHeading;
+    return r.confirm.unspecifiedHeading;
+  };
+
+  const getConfirmSummary = (item: RsvpSubmissionInput) => {
+    if (item.attending === 'yes') return r.confirm.yesSummary(item.fullName, item.guestCount);
+    if (item.attending === 'no') return r.confirm.noSummary(item.fullName);
+    return r.confirm.unspecifiedSummary(item.fullName);
+  };
+
+  const getConfirmStatusLabel = (status: AttendingChoice) => {
+    if (status === 'yes') return r.confirm.statusYes;
+    if (status === 'no') return r.confirm.statusNo;
+    return r.confirm.statusUnspecified;
+  };
+
   return (
     <section
       id="rsvp"
@@ -119,16 +144,14 @@ export function RsvpSection() {
     >
       <div className="mx-auto max-w-2xl px-6 md:px-10">
         <div className="text-center">
-          <p className="text-xs font-medium tracking-[0.18em] text-[#5A625A] uppercase">
-            Kindly Reply
+          <p className="text-xs font-medium tracking-[0.16em] text-[#5A625A] uppercase">
+            {r.kicker}
           </p>
           <h2 className="mt-3 font-display text-4xl font-medium tracking-tight text-[#222622] text-balance sm:text-5xl">
-            RSVP Online
+            {r.heading}
           </h2>
-          <p className="mt-3 text-sm leading-relaxed text-[#5A625A]">
-            Please let us know whether you can join us by {WEDDING.rsvpDeadline}. Responses are saved
-            directly to our guest list.
-          </p>
+          <p className="mt-3 text-sm leading-relaxed text-[#5A625A]">{r.intro}</p>
+          <p className="mt-2 text-xs leading-relaxed text-[#4F6352]">{r.optionalNotice}</p>
           <BotanicalDivider className="mt-6" />
         </div>
 
@@ -139,36 +162,32 @@ export function RsvpSection() {
                 <Check className="h-5 w-5 stroke-[1.75]" />
               </div>
               <h3 className="mt-5 font-display text-3xl font-medium text-[#222622]">
-                {confirmation.attending === 'yes'
-                  ? 'We look forward to celebrating with you'
-                  : 'Thank you for letting us know'}
+                {getConfirmHeading(confirmation.attending)}
               </h3>
               <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-[#5A625A]">
-                {confirmation.attending === 'yes'
-                  ? `Your attendance for ${confirmation.guestCount} ${
-                      confirmation.guestCount === 1 ? 'guest' : 'guests'
-                    } has been recorded under ${confirmation.fullName}.`
-                  : `Your response has been recorded under ${confirmation.fullName}. You will be warmly missed on our wedding day.`}
+                {getConfirmSummary(confirmation)}
               </p>
 
               <dl className="mx-auto mt-8 max-w-sm divide-y divide-[#DDD7C9] border-y border-[#DDD7C9] text-left text-sm">
                 <div className="flex justify-between gap-4 py-3">
-                  <dt className="text-[#5A625A]">Guest Name</dt>
+                  <dt className="text-[#5A625A]">{r.confirm.rowName}</dt>
                   <dd className="font-medium text-[#222622] text-right">{confirmation.fullName}</dd>
                 </div>
                 <div className="flex justify-between gap-4 py-3">
-                  <dt className="text-[#5A625A]">Email</dt>
-                  <dd className="text-[#222622] text-right break-all">{confirmation.email}</dd>
+                  <dt className="text-[#5A625A]">{r.confirm.rowEmail}</dt>
+                  <dd className="text-[#222622] text-right break-all">
+                    {confirmation.email || r.confirm.notProvided}
+                  </dd>
                 </div>
                 <div className="flex justify-between gap-4 py-3">
-                  <dt className="text-[#5A625A]">Status</dt>
+                  <dt className="text-[#5A625A]">{r.confirm.rowStatus}</dt>
                   <dd className="font-medium text-[#4F6352]">
-                    {confirmation.attending === 'yes' ? 'Joyfully Attending' : 'Unable to Attend'}
+                    {getConfirmStatusLabel(confirmation.attending)}
                   </dd>
                 </div>
                 {confirmation.attending === 'yes' && (
                   <div className="flex justify-between gap-4 py-3">
-                    <dt className="text-[#5A625A]">Party Size</dt>
+                    <dt className="text-[#5A625A]">{r.confirm.rowGuests}</dt>
                     <dd className="font-medium text-[#222622] tabular-nums">
                       {confirmation.guestCount}
                     </dd>
@@ -177,7 +196,7 @@ export function RsvpSection() {
               </dl>
 
               <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-                {confirmation.attending === 'yes' && (
+                {confirmation.attending !== 'no' && (
                   <a
                     href={buildGoogleCalendarUrl()}
                     target="_blank"
@@ -185,7 +204,7 @@ export function RsvpSection() {
                     className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 bg-[#4F6352] px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#3D4E40] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4F6352] sm:w-auto"
                   >
                     <CalendarPlus className="h-4 w-4 stroke-[1.6]" />
-                    <span>Add to Google Calendar</span>
+                    <span>{r.confirm.addCalendar}</span>
                   </a>
                 )}
                 <button
@@ -193,7 +212,7 @@ export function RsvpSection() {
                   onClick={handleSubmitAnother}
                   className="inline-flex min-h-[44px] w-full items-center justify-center border border-[#DDD7C9] bg-transparent px-6 py-2.5 text-sm font-medium text-[#222622] transition-colors hover:border-[#4F6352] hover:text-[#4F6352] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4F6352] sm:w-auto"
                 >
-                  Submit Another Response
+                  {r.confirm.submitAnother}
                 </button>
               </div>
             </div>
@@ -204,7 +223,7 @@ export function RsvpSection() {
                   htmlFor="rsvp-name"
                   className="block text-xs font-medium tracking-[0.12em] text-[#222622] uppercase"
                 >
-                  Full Name
+                  {r.nameLabel}
                 </label>
                 <input
                   id="rsvp-name"
@@ -218,7 +237,7 @@ export function RsvpSection() {
                     setFullName(e.target.value);
                     if (errors.fullName) setErrors((prev) => ({ ...prev, fullName: undefined }));
                   }}
-                  placeholder="e.g., May Thu Aung"
+                  placeholder={r.namePlaceholder}
                   className="mt-2 block w-full border border-[#DDD7C9] bg-[#FAF8F3]/60 px-4 py-3 text-sm text-[#222622] placeholder:text-[#5A625A]/60 transition-colors focus:border-[#4F6352] focus:bg-white focus:outline-none"
                   aria-invalid={Boolean(errors.fullName)}
                   aria-describedby={errors.fullName ? 'rsvp-name-error' : undefined}
@@ -231,25 +250,27 @@ export function RsvpSection() {
               </div>
 
               <div>
-                <label
-                  htmlFor="rsvp-email"
-                  className="block text-xs font-medium tracking-[0.12em] text-[#222622] uppercase"
-                >
-                  Email Address
-                </label>
+                <div className="flex items-baseline justify-between gap-2">
+                  <label
+                    htmlFor="rsvp-email"
+                    className="block text-xs font-medium tracking-[0.12em] text-[#222622] uppercase"
+                  >
+                    {r.emailLabel}
+                  </label>
+                  <span className="text-xs text-[#5A625A]">{r.emailOptional}</span>
+                </div>
                 <input
                   id="rsvp-email"
                   name="email"
                   type="email"
                   autoComplete="email"
-                  required
                   maxLength={RSVP_CONSTRAINTS.emailMax}
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value);
                     if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
                   }}
-                  placeholder="you@example.com"
+                  placeholder={r.emailPlaceholder}
                   className="mt-2 block w-full border border-[#DDD7C9] bg-[#FAF8F3]/60 px-4 py-3 text-sm text-[#222622] placeholder:text-[#5A625A]/60 transition-colors focus:border-[#4F6352] focus:bg-white focus:outline-none"
                   aria-invalid={Boolean(errors.email)}
                   aria-describedby={errors.email ? 'rsvp-email-error' : undefined}
@@ -262,34 +283,34 @@ export function RsvpSection() {
               </div>
 
               <fieldset>
-                <legend className="block text-xs font-medium tracking-[0.12em] text-[#222622] uppercase">
-                  Will You Be Attending?
-                </legend>
-                <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <button
-                    type="button"
-                    onClick={() => handleAttendingChange('yes')}
-                    aria-pressed={attending === 'yes'}
-                    className={`flex min-h-[48px] items-center justify-center border px-4 py-3 text-sm font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4F6352] ${
-                      attending === 'yes'
-                        ? 'border-[#4F6352] bg-[#4F6352] text-white'
-                        : 'border-[#DDD7C9] bg-[#FAF8F3]/60 text-[#222622] hover:border-[#4F6352]'
-                    }`}
-                  >
-                    Joyfully Accepts
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleAttendingChange('no')}
-                    aria-pressed={attending === 'no'}
-                    className={`flex min-h-[48px] items-center justify-center border px-4 py-3 text-sm font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4F6352] ${
-                      attending === 'no'
-                        ? 'border-[#4F6352] bg-[#4F6352] text-white'
-                        : 'border-[#DDD7C9] bg-[#FAF8F3]/60 text-[#222622] hover:border-[#4F6352]'
-                    }`}
-                  >
-                    Regretfully Declines
-                  </button>
+                <div className="flex items-baseline justify-between gap-2">
+                  <legend className="block text-xs font-medium tracking-[0.12em] text-[#222622] uppercase">
+                    {r.attendingLegend}
+                  </legend>
+                  <span className="text-xs text-[#5A625A]">{r.attendingOptional}</span>
+                </div>
+                <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  {(
+                    [
+                      { value: 'yes', label: r.yesLabel },
+                      { value: 'no', label: r.noLabel },
+                      { value: 'unspecified', label: r.unspecifiedLabel },
+                    ] as const
+                  ).map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => handleAttendingChange(option.value)}
+                      aria-pressed={attending === option.value}
+                      className={`flex min-h-[48px] items-center justify-center border px-3 py-2.5 text-center text-xs font-medium transition-colors sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4F6352] ${
+                        attending === option.value
+                          ? 'border-[#4F6352] bg-[#4F6352] text-white'
+                          : 'border-[#DDD7C9] bg-[#FAF8F3]/60 text-[#222622] hover:border-[#4F6352]'
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
                 </div>
               </fieldset>
 
@@ -297,16 +318,16 @@ export function RsvpSection() {
                 <label
                   htmlFor="rsvp-guests"
                   className={`block text-xs font-medium tracking-[0.12em] uppercase ${
-                    attending === 'no' ? 'text-[#5A625A]/70' : 'text-[#222622]'
+                    attending !== 'yes' ? 'text-[#5A625A]/70' : 'text-[#222622]'
                   }`}
                 >
-                  Number of Guests
+                  {r.guestsLabel}
                 </label>
                 <select
                   id="rsvp-guests"
                   name="guestCount"
-                  disabled={attending === 'no'}
-                  value={attending === 'no' ? 0 : guestCount}
+                  disabled={attending !== 'yes'}
+                  value={attending !== 'yes' ? 0 : guestCount}
                   onChange={(e) => {
                     setGuestCount(Number(e.target.value));
                     if (errors.guestCount) {
@@ -315,12 +336,12 @@ export function RsvpSection() {
                   }}
                   className="mt-2 block w-full border border-[#DDD7C9] bg-[#FAF8F3]/60 px-4 py-3 text-sm text-[#222622] transition-colors focus:border-[#4F6352] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:bg-[#F2EFE7] disabled:text-[#5A625A]"
                 >
-                  {attending === 'no' ? (
-                    <option value={0}>0 — Not attending</option>
+                  {attending !== 'yes' ? (
+                    <option value={0}>{r.guestsDisabledOption}</option>
                   ) : (
                     [1, 2, 3, 4, 5, 6].map((count) => (
                       <option key={count} value={count}>
-                        {count} {count === 1 ? 'Guest' : 'Guests'}
+                        {count} {count === 1 ? r.guestSingular : r.guestPlural}
                       </option>
                     ))
                   )}
@@ -336,7 +357,7 @@ export function RsvpSection() {
                     htmlFor="rsvp-notes"
                     className="block text-xs font-medium tracking-[0.12em] text-[#222622] uppercase"
                   >
-                    Dietary Notes or Wishes (Optional)
+                    {r.notesLabel}
                   </label>
                   <span className="text-xs text-[#5A625A] tabular-nums">
                     {notes.length}/{RSVP_CONSTRAINTS.notesMax}
@@ -352,7 +373,7 @@ export function RsvpSection() {
                     setNotes(e.target.value);
                     if (errors.notes) setErrors((prev) => ({ ...prev, notes: undefined }));
                   }}
-                  placeholder="Share any allergies, accessibility requests, or a short note for Htin Lin & Hnin"
+                  placeholder={r.notesPlaceholder}
                   className="mt-2 block w-full resize-y border border-[#DDD7C9] bg-[#FAF8F3]/60 px-4 py-3 text-sm text-[#222622] placeholder:text-[#5A625A]/60 transition-colors focus:border-[#4F6352] focus:bg-white focus:outline-none"
                 />
                 {errors.notes && (
@@ -377,10 +398,10 @@ export function RsvpSection() {
                 {isSubmitting ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Sending RSVP...</span>
+                    <span>{r.submittingButton}</span>
                   </>
                 ) : (
-                  <span>Confirm RSVP</span>
+                  <span>{r.submitButton}</span>
                 )}
               </button>
             </form>

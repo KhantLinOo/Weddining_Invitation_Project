@@ -1,8 +1,85 @@
 {
   "entities": {
+    "Wedding": {
+      "title": "Wedding Event",
+      "description": "Configuration for a single client couple's reusable wedding invitation page.",
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "description": "URL-safe unique identifier used in shareable invitation links (?wedding=slug).",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "coupleNameMy": {
+          "type": "string",
+          "description": "Display name of the couple in Myanmar.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "coupleNameEn": {
+          "type": "string",
+          "description": "Display name of the couple in English.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "dateDisplayMy": {
+          "type": "string",
+          "description": "Wedding date label in Myanmar.",
+          "maxLength": 120
+        },
+        "dateDisplayEn": {
+          "type": "string",
+          "description": "Wedding date label in English.",
+          "maxLength": 120
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this wedding invitation accepts new RSVP submissions."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned creation timestamp."
+        }
+      },
+      "required": ["slug", "coupleNameMy", "coupleNameEn", "dateDisplayMy", "dateDisplayEn", "active", "createdAt"]
+    },
+    "WeddingHost": {
+      "title": "Assigned Client Host",
+      "description": "Links a client couple's Firebase Auth UID to read and export only their own wedding RSVPs.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication UID of the client account.",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "description": "Human-readable client username or email for reference.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "label": {
+          "type": "string",
+          "description": "Display label (e.g., Bride & Groom).",
+          "maxLength": 80
+        },
+        "assignedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned timestamp when the Owner granted access."
+        }
+      },
+      "required": ["uid", "username", "label", "assignedAt"]
+    },
     "Rsvp": {
       "title": "Wedding RSVP",
-      "description": "A guest attendance response submitted for Htin Lin & Hnin's April 2027 wedding celebration.",
+      "description": "A guest response submitted for a wedding event. Attendance status and email are optional.",
       "type": "object",
       "properties": {
         "fullName": {
@@ -14,23 +91,22 @@
         "email": {
           "type": "string",
           "format": "email",
-          "description": "Contact email address for wedding updates and confirmation.",
-          "minLength": 5,
+          "description": "Optional contact email address.",
           "maxLength": 120,
-          "pattern": "^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$"
+          "pattern": "^([a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,})?$"
         },
         "attending": {
           "type": "string",
-          "description": "Whether the guest will attend the celebration.",
-          "enum": ["yes", "no"]
+          "description": "Optional attendance decision (yes, no, or unspecified).",
+          "enum": ["yes", "no", "unspecified"]
         },
         "guestCount": {
           "type": "integer",
-          "description": "Number of guests attending (0 if declining, 1 to 6 if attending)."
+          "description": "Number of guests attending (0 if declining or unspecified, 1 to 6 if attending)."
         },
         "notes": {
           "type": "string",
-          "description": "Optional dietary preferences, accessibility needs, or warm wishes for the couple.",
+          "description": "Optional dietary preferences, accessibility needs, or warm wishes.",
           "maxLength": 300
         },
         "submittedAt": {
@@ -42,35 +118,81 @@
       "required": ["fullName", "email", "attending", "guestCount", "notes", "submittedAt"]
     },
     "Admin": {
-      "title": "Authorized Wedding Host",
-      "description": "Trusted host account permitted to view and manage wedding RSVPs.",
+      "title": "Authorized Site Owner",
+      "description": "Trusted owner account permitted to maintain all weddings and settings.",
       "type": "object",
       "properties": {
         "email": {
           "type": "string",
           "format": "email",
-          "description": "Verified email address of the authorized host.",
           "minLength": 5,
           "maxLength": 120,
           "pattern": "^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$"
         },
         "role": {
           "type": "string",
-          "description": "Host authorization role.",
           "enum": ["host"]
         }
       },
       "required": ["email", "role"]
+    },
+    "SheetConfig": {
+      "title": "Google Sheets RSVP Link",
+      "description": "Owner-managed Google Sheets spreadsheet linked to a wedding RSVP list.",
+      "type": "object",
+      "properties": {
+        "spreadsheetId": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "spreadsheetUrl": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 300
+        },
+        "sheetTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["spreadsheetId", "spreadsheetUrl", "sheetTitle", "updatedAt"]
     }
   },
   "firestore": {
+    "/weddings/{weddingId}": {
+      "schema": { "$ref": "#/entities/Wedding" },
+      "description": "Multi-client wedding registry. Publicly readable for invitation display; writable strictly by verified Owner."
+    },
+    "/weddings/{weddingId}/rsvps/{rsvpId}": {
+      "schema": { "$ref": "#/entities/Rsvp" },
+      "description": "Isolated per-wedding RSVPs. Public validated create; read/list for Owner or assigned Client Host UID; update/delete Owner-only."
+    },
+    "/weddings/{weddingId}/hosts/{uid}": {
+      "schema": { "$ref": "#/entities/WeddingHost" },
+      "description": "Owner-assigned mapping granting a client Firebase Auth UID read-only access to their wedding RSVPs."
+    },
+    "/weddings/{weddingId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SheetConfig" },
+      "description": "Owner-only per-wedding Google Sheets sync configuration."
+    },
     "/rsvps/{rsvpId}": {
       "schema": { "$ref": "#/entities/Rsvp" },
-      "description": "Publicly writable (validated create only) and host-only readable/manageable wedding RSVP submissions containing guest PII."
+      "description": "Legacy single-wedding RSVP path retained for safe Owner read/migration only."
     },
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/Admin" },
-      "description": "Server/console-managed registry of additional wedding host UIDs authorized to access RSVPs."
+      "description": "Console/server-managed registry of additional Owner UIDs (no client writes)."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SheetConfig" },
+      "description": "Legacy single-wedding Google Sheets configuration retained for Owner compatibility."
     }
   }
 }

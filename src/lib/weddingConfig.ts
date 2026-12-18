@@ -1,4 +1,7 @@
+export const DEFAULT_WEDDING_SLUG = 'htinlin-hnin';
+
 export const WEDDING = {
+  slug: DEFAULT_WEDDING_SLUG,
   couple: 'Htin Lin & Hnin',
   partnerOne: 'Htin Lin',
   partnerTwo: 'Hnin',
@@ -103,14 +106,45 @@ export const RSVP_CONSTRAINTS = {
   guestCountMin: 1,
   guestCountMax: 6,
   notesMax: 300,
+  slugPattern: /^[a-z0-9\-]{2,64}$/,
+  uidPattern: /^[a-zA-Z0-9_\-]{6,128}$/,
 } as const;
 
-export function buildGoogleCalendarUrl(): string {
+export function getActiveWeddingSlug(): string {
+  if (typeof window === 'undefined') {
+    return DEFAULT_WEDDING_SLUG;
+  }
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const candidate = (params.get('wedding') || '').trim().toLowerCase();
+    if (RSVP_CONSTRAINTS.slugPattern.test(candidate)) {
+      return candidate;
+    }
+  } catch {
+    // Ignore malformed query string
+  }
+  return DEFAULT_WEDDING_SLUG;
+}
+
+export function buildWeddingShareUrl(slug: string): string {
+  if (typeof window === 'undefined') {
+    return `?wedding=${encodeURIComponent(slug)}`;
+  }
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.hash = '';
+  if (slug !== DEFAULT_WEDDING_SLUG) {
+    url.searchParams.set('wedding', slug);
+  }
+  return url.toString();
+}
+
+export function buildGoogleCalendarUrl(coupleTitle: string = WEDDING.couple): string {
   const params = new URLSearchParams({
     action: 'TEMPLATE',
-    text: `${WEDDING.couple} Wedding Celebration`,
+    text: `${coupleTitle} Wedding Celebration`,
     dates: '20270417T153000/20270417T220000',
-    details: `Join us for the wedding ceremony and reception of ${WEDDING.couple}. ${WEDDING.dressCode}.`,
+    details: `Join us for the wedding ceremony and reception of ${coupleTitle}. ${WEDDING.dressCode}.`,
     location: `${WEDDING.venueName}, ${WEDDING.venueAddress}`,
   });
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
