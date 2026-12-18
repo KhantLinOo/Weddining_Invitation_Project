@@ -6,6 +6,10 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    base:
+      process.env.GITHUB_ACTIONS === 'true'
+        ? '/Weddining_Invitation_Project/'
+        : '/',
     plugins: [
       react(),
       tailwindcss(),

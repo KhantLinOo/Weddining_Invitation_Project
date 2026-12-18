@@ -1,4 +1,5 @@
 export const DEFAULT_WEDDING_SLUG = 'htinlin-hnin';
+const IMAGE_BASE_URL = `${import.meta.env.BASE_URL}src/assets/images/`;
 
 export const WEDDING = {
   slug: DEFAULT_WEDDING_SLUG,
@@ -19,7 +20,7 @@ export const WEDDING = {
     'Two lives gathered quietly in spring light, surrounded by the people who shaped our story.',
   hostEmail: 'khantlynn2012@gmail.com',
   heroImage: {
-    src: '/src/assets/images/hero_garden_arch_1797613733987.jpg',
+    src: `${IMAGE_BASE_URL}hero_garden_arch_1797613733987.jpg`,
     alt: 'Sunlit glass conservatory wedding arch draped with ivory garden roses, olive branches, and sage eucalyptus',
     caption: 'Fig. 00 — The Glass Conservatory Arch',
   },
@@ -55,7 +56,7 @@ export const WEDDING = {
       figure: 'Fig. 01',
       title: 'Heirloom Bridal Bouquet',
       detail: 'White ranunculus, garden roses & champagne silk',
-      src: '/src/assets/images/gallery_floral_bouquet_1797613732357.jpg',
+      src: `${IMAGE_BASE_URL}gallery_floral_bouquet_1797613732357.jpg`,
       alt: 'Loose bridal bouquet of white ranunculus, ivory garden roses, chamomile blossoms, and sage eucalyptus tied with champagne silk ribbon',
       layout: 'wide',
       aspect: 'aspect-[4/3]',
@@ -65,7 +66,7 @@ export const WEDDING = {
       figure: 'Fig. 02',
       title: 'The Hydrangea Walkway',
       detail: 'Morning light leading to the glass pavilion',
-      src: '/src/assets/images/gallery_botanical_path_1797613733455.jpg',
+      src: `${IMAGE_BASE_URL}gallery_botanical_path_1797613733455.jpg`,
       alt: 'Stone garden pathway lined with blooming ivory hydrangeas and olive greenery leading toward a sunlit glass pavilion',
       layout: 'tall',
       aspect: 'aspect-[3/4]',
@@ -75,7 +76,7 @@ export const WEDDING = {
       figure: 'Fig. 03',
       title: 'The Ceremony Lawn',
       detail: 'Wooden seating framed by ivory meadow florals',
-      src: '/src/assets/images/gallery_ceremony_chairs_1797613735506.jpg',
+      src: `${IMAGE_BASE_URL}gallery_ceremony_chairs_1797613735506.jpg`,
       alt: 'Outdoor garden wedding ceremony seating facing an ivory rose floral arch across a sunlit lawn',
       layout: 'standard',
       aspect: 'aspect-[4/3]',
@@ -85,7 +86,7 @@ export const WEDDING = {
       figure: 'Fig. 04',
       title: 'Candlelit Reception Table',
       detail: 'Sage linen napkins & antique brass tapers',
-      src: '/src/assets/images/gallery_conservatory_table_1797613734224.jpg',
+      src: `${IMAGE_BASE_URL}gallery_conservatory_table_1797613734224.jpg`,
       alt: 'Long outdoor garden wedding reception table set with ivory linen, sage green napkins, white roses, and taper candles in brass holders',
       layout: 'full',
       aspect: 'aspect-[16/9]',
