@@ -1,0 +1,6 @@
+{
+  "name": "Htin Lin & Hnin — Wedding Invitation",
+  "description": "A fine-art botanical wedding invitation for Htin Lin & Hnin in April 2027, featuring a live countdown, event schedule, scenic floral gallery, and Google-backed RSVP attendance service.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

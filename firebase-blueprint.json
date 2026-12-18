@@ -1,0 +1,76 @@
+{
+  "entities": {
+    "Rsvp": {
+      "title": "Wedding RSVP",
+      "description": "A guest attendance response submitted for Htin Lin & Hnin's April 2027 wedding celebration.",
+      "type": "object",
+      "properties": {
+        "fullName": {
+          "type": "string",
+          "description": "Full name of the responding guest or family.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Contact email address for wedding updates and confirmation.",
+          "minLength": 5,
+          "maxLength": 120,
+          "pattern": "^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$"
+        },
+        "attending": {
+          "type": "string",
+          "description": "Whether the guest will attend the celebration.",
+          "enum": ["yes", "no"]
+        },
+        "guestCount": {
+          "type": "integer",
+          "description": "Number of guests attending (0 if declining, 1 to 6 if attending)."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional dietary preferences, accessibility needs, or warm wishes for the couple.",
+          "maxLength": 300
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned timestamp when the RSVP was submitted."
+        }
+      },
+      "required": ["fullName", "email", "attending", "guestCount", "notes", "submittedAt"]
+    },
+    "Admin": {
+      "title": "Authorized Wedding Host",
+      "description": "Trusted host account permitted to view and manage wedding RSVPs.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address of the authorized host.",
+          "minLength": 5,
+          "maxLength": 120,
+          "pattern": "^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$"
+        },
+        "role": {
+          "type": "string",
+          "description": "Host authorization role.",
+          "enum": ["host"]
+        }
+      },
+      "required": ["email", "role"]
+    }
+  },
+  "firestore": {
+    "/rsvps/{rsvpId}": {
+      "schema": { "$ref": "#/entities/Rsvp" },
+      "description": "Publicly writable (validated create only) and host-only readable/manageable wedding RSVP submissions containing guest PII."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Server/console-managed registry of additional wedding host UIDs authorized to access RSVPs."
+    }
+  }
+}
